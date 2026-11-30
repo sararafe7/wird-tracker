@@ -9,6 +9,7 @@ import {
   Settings,
   Trash2,
   UserPlus,
+  UserRound,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -16,8 +17,8 @@ import GroupBoard from "@/components/GroupBoard";
 import GroupTable from "@/components/GroupTable";
 import GroupWeek from "@/components/GroupWeek";
 import { Guide } from "@/components/guide";
-import { ImagePicker, Thumb } from "@/components/images";
 import { InstallTip } from "@/components/InstallTip";
+import { ImagePicker, Thumb } from "@/components/images";
 import { groupDeep } from "@/components/theme";
 import { audienceStrings, fill, inputClass, type Strings } from "@/components/ui";
 import { ApiError, fetchSession, fetchSummaries, type Session, sendOp } from "@/lib/api";
@@ -32,10 +33,10 @@ import {
   type Data,
   type Group,
   type GroupHealth,
+  type GroupStatus,
   groupHealth,
   groupMembers,
   hasInitiativeNamed,
-  type GroupStatus,
   type Initiative,
   type InitiativeSummary,
   initiativeGroups,
@@ -96,6 +97,8 @@ const THANKED = new Set<Op["type"]>([
   "initiativeRename",
   "imageSet",
   "supervisorAdd",
+  "profileRename",
+  "groupSettings",
 ]);
 
 /** The manager field: nobody, someone already in the initiative, or someone new by email */
@@ -103,6 +106,7 @@ interface GroupForm {
   id?: string;
   name: string;
   manager: string; // "" for nobody, a person id, or NEW_MANAGER
+  managerName: string; // the group's current manager's name, which the supervisor may correct
   newName: string;
   newEmail: string;
   audience: Audience;
@@ -149,6 +153,59 @@ function DevSwitch({ t, emails }: { t: Strings; emails: string[] }) {
   );
 }
 
+/** «حسابي»: her own display name, shown everywhere in the app */
+function Account({
+  t,
+  me,
+  apply,
+  onClose,
+}: {
+  t: Strings;
+  me: Data["me"];
+  apply: (op: Op) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(me.name);
+
+  function save(e: { preventDefault(): void }) {
+    e.preventDefault();
+    const value = name.trim();
+    if (!value) return;
+    if (value !== me.name) apply({ type: "profileRename", name: value });
+    onClose();
+  }
+
+  return (
+    <form onSubmit={save} className="card space-y-3" aria-labelledby="account-title">
+      <h2 id="account-title" className="text-lg font-semibold">
+        {t["account.title"]}
+      </h2>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">{t["account.name"]}</span>
+        <input
+          required
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={inputClass}
+        />
+      </label>
+      <p className="text-xs text-stone-500">{t["account.name_hint"]}</p>
+      <p className="text-xs text-stone-500" dir="ltr">
+        {me.email}
+      </p>
+      <div className="flex gap-2">
+        <button type="submit" className="btn-primary flex-1">
+          {t["common.save"]}
+        </button>
+        <button type="button" className="btn-secondary" onClick={onClose}>
+          {t["common.cancel"]}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Home({
   t,
   data,
@@ -161,6 +218,7 @@ function Home({
   today: string;
 }) {
   const [creating, setCreating] = useState(false);
+  const [account, setAccount] = useState(false);
   const { me } = data;
 
   return (
@@ -179,6 +237,15 @@ function Home({
           )}
           <button
             type="button"
+            onClick={() => setAccount(!account)}
+            aria-expanded={account}
+            className="inline-flex items-center gap-1 hover:text-slate-900"
+          >
+            <UserRound className="h-4 w-4" aria-hidden="true" />
+            {t["account.link"]}
+          </button>
+          <button
+            type="button"
             onClick={signOut}
             className="inline-flex items-center gap-1 hover:text-slate-900"
           >
@@ -187,6 +254,8 @@ function Home({
           </button>
         </span>
       </div>
+
+      {account && <Account t={t} me={me} apply={apply} onClose={() => setAccount(false)} />}
 
       <InstallTip t={t} />
 
@@ -324,10 +393,17 @@ function InitiativeSection({
       id: g.id,
       name: g.name,
       manager: g.managerId ?? "",
+      managerName: personName(data, g.managerId) ?? "",
       newName: "",
       newEmail: "",
       audience: g.audience,
     });
+  }
+
+  // The manager this group already has (not a newly picked one): her name can be corrected here
+  function isCurrentManager(form: GroupForm): boolean {
+    const g = groups.find((x) => x.id === form.id);
+    return Boolean(g?.managerId) && form.manager === g?.managerId;
   }
 
   function saveGroup(e: { preventDefault(): void }) {
@@ -344,7 +420,9 @@ function InitiativeSection({
       if (!manager.name || !manager.email) return;
     } else if (groupForm.manager) {
       const p = candidates.find((c) => c.id === groupForm.manager);
-      if (p) manager = { name: p.name, email: p.email };
+      // Her name as corrected here, when she already manages this group
+      const renamed = isCurrentManager(groupForm) ? groupForm.managerName.trim() : "";
+      if (p) manager = { name: renamed || p.name, email: p.email };
     }
     apply({
       type: "groupSave",
@@ -399,6 +477,18 @@ function InitiativeSection({
             <option value={NEW_MANAGER}>{t["groups.manager_new"]}</option>
           </select>
         </label>
+        {isCurrentManager(groupForm) && (
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">{t["groups.manager_name"]}</span>
+            <input
+              required
+              maxLength={80}
+              value={groupForm.managerName}
+              onChange={(e) => setGroupForm({ ...groupForm, managerName: e.target.value })}
+              className={inputClass}
+            />
+          </label>
+        )}
         {groupForm.manager === NEW_MANAGER && (
           <>
             <input
@@ -594,6 +684,7 @@ function InitiativeSection({
                 setGroupForm({
                   name: "",
                   manager: "",
+                  managerName: "",
                   newName: "",
                   newEmail: "",
                   audience: "girls",

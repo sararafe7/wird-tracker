@@ -10,6 +10,8 @@ export interface Member {
   name: string;
   daily: number; // pages per day
   startPage: number; // page she was at before her first record, 1..TOTAL_PAGES
+  hideAmount: boolean; // the screenshot table shows «—» instead of her pages
+  daysOnly: boolean; // no daily pages: only her reading days count (no pages, from/to or khatmas)
 }
 
 /** One recorded day: value multiplies her daily pages; 0 counts the day without moving pages */
@@ -75,14 +77,17 @@ function offsetBefore(member: Member, records: WirdRecord[], date: string): numb
 }
 
 export function dayView(member: Member, records: WirdRecord[], date: string): DayView {
-  const offset = offsetBefore(member, records, date);
   const record = memberRecords(records, member.id).find((r) => r.date === date) ?? null;
+  // Days only: whether she read, never which pages
+  if (member.daysOnly) return { record, spans: [], page: 0 };
+  const offset = offsetBefore(member, records, date);
   const pages = record ? recordPages(record) : member.daily;
   return { record, spans: spansAt(offset, pages), page: pageAt(offset) };
 }
 
 /** Completed khatmas across all her records */
 export function khatmat(member: Member, records: WirdRecord[]): number {
+  if (member.daysOnly) return 0;
   const total = memberRecords(records, member.id).reduce((sum, r) => sum + recordPages(r), 0);
   return Math.floor(tidy(member.startPage - 1 + total) / TOTAL_PAGES);
 }
@@ -175,6 +180,7 @@ export function progress(
   member: Member,
   records: WirdRecord[],
 ): { reached: number | null; next: number } {
+  if (member.daysOnly) return { reached: null, next: 0 };
   let offset = member.startPage - 1;
   let reached: number | null = null;
   for (const r of memberRecords(records, member.id).sort((a, b) => a.date.localeCompare(b.date))) {
@@ -200,16 +206,19 @@ export function monthHistory(member: Member, records: WirdRecord[]): MonthStats[
       to: null,
       khatmat: 0,
     };
-    const spans = spansAt(offset, recordPages(r));
-    if (spans.length > 0) {
-      m.from ??= spans[0].from;
-      m.to = spans[spans.length - 1].to;
-    }
-    const before = Math.floor(offset / TOTAL_PAGES);
-    offset = tidy(offset + recordPages(r));
     m.days += 1;
-    m.pages = tidy(m.pages + recordPages(r));
-    m.khatmat += Math.floor(offset / TOTAL_PAGES) - before;
+    // Days only: the month counts days, nothing about pages
+    if (!member.daysOnly) {
+      const spans = spansAt(offset, recordPages(r));
+      if (spans.length > 0) {
+        m.from ??= spans[0].from;
+        m.to = spans[spans.length - 1].to;
+      }
+      const before = Math.floor(offset / TOTAL_PAGES);
+      offset = tidy(offset + recordPages(r));
+      m.pages = tidy(m.pages + recordPages(r));
+      m.khatmat += Math.floor(offset / TOTAL_PAGES) - before;
+    }
     months.set(key, m);
   }
   return [...months.values()].reverse();
@@ -227,14 +236,16 @@ export interface WeekStar {
 }
 
 /**
- * Members to celebrate for the week starting on `start`: everyone with all 7 days recorded
- * (0 counts as a day), or else the top three by days with anyone tied with third place.
+ * Members to celebrate for the week starting on `start`: everyone who read on at least `min` days
+ * (0 counts as a day), most days first. `anyRead` tells an empty week from one where nobody
+ * reached the minimum.
  */
 export function weekStars(
   members: Member[],
   records: WirdRecord[],
   start: string,
-): { stars: WeekStar[]; perfect: boolean } {
+  min: number,
+): { stars: WeekStar[]; anyRead: boolean } {
   const end = addDays(start, 6);
   const ranked = members
     .map((member, i) => ({
@@ -244,10 +255,7 @@ export function weekStars(
     }))
     .filter((s) => s.days > 0)
     .sort((a, b) => b.days - a.days || a.number - b.number);
-  const perfect = ranked.filter((s) => s.days === 7);
-  if (perfect.length > 0) return { stars: perfect, perfect: true };
-  const cutoff = ranked[2]?.days ?? 0;
-  return { stars: ranked.filter((s) => s.days >= cutoff), perfect: false };
+  return { stars: ranked.filter((s) => s.days >= min), anyRead: ranked.length > 0 };
 }
 
 const HIJRI_LOCALE = "ar-u-ca-islamic-umalqura-nu-latn";

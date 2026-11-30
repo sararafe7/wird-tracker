@@ -37,14 +37,19 @@ export function backupFile(t: Strings, data: Data, groups: Group[], today: strin
         const head = [g.name, t[`audience.${g.audience}`], personName(data, g.managerId) ?? ""];
         // A group without members still gets a row, so every group is in the backup
         if (own.length === 0) return [[...head, null, null, null, null, null]];
-        return own.map(({ m }) => [
-          ...head,
-          m.name,
-          m.daily,
-          m.startPage,
-          dayView(m, data.records, today).page,
-          khatmat(m, data.records),
-        ]);
+        // Days only: the page cells stay empty
+        return own.map(({ m }) =>
+          m.daysOnly
+            ? [...head, m.name, null, null, null, null]
+            : [
+                ...head,
+                m.name,
+                m.daily,
+                m.startPage,
+                dayView(m, data.records, today).page,
+                khatmat(m, data.records),
+              ],
+        );
       }),
     ],
   };
@@ -80,7 +85,7 @@ export function backupFile(t: Strings, data: Data, groups: Group[], today: strin
               x.m.name,
               date,
               r ? r.value : null,
-              r ? recordPages(r) : null,
+              r && !x.m.daysOnly ? recordPages(r) : null,
               tick("kahf"),
               tick("mulk"),
             ],

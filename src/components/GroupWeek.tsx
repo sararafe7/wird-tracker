@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Sparkle, Star, shareNavButton, shareStyle, useShareFont } from "@/components/share";
 import { dayTheme, SHARE_THEMES } from "@/components/theme";
-import type { Strings } from "@/components/ui";
+import { fill, type Strings } from "@/components/ui";
 import { type Data, type Group, groupMembers } from "@/lib/store";
 import { addDays, dateValue, hijriRange, weekStars, weekStart } from "@/lib/wird";
 import { cn } from "@/utils/cn";
@@ -27,7 +27,12 @@ export default function GroupWeek({ t, data, group, today, onClose }: Props) {
   const initiative = data.initiatives.find((i) => i.id === group.initiativeId);
   const end = addDays(start, 6);
   const hijri = hijriRange(start, end);
-  const { stars, perfect } = weekStars(groupMembers(data, group.id), data.records, start);
+  const { stars, anyRead } = weekStars(
+    groupMembers(data, group.id),
+    data.records,
+    start,
+    group.weekMin,
+  );
   // «15–21/11», or «29/11–5/12» when the week crosses into the next month
   const from = dateValue(start);
   const to = dateValue(end);
@@ -64,11 +69,18 @@ export default function GroupWeek({ t, data, group, today, onClose }: Props) {
             <Badge id="" version={null} />
           </header>
           {stars.length === 0 ? (
-            <p className="px-4 py-8 text-center text-stone-600">{t["week.empty"]}</p>
+            // No readings at all, or nobody reached the group's minimum: a gentle word, no list
+            <p className="px-4 py-8 text-center text-stone-600">
+              {anyRead ? t["week.none_reached"] : t["week.empty"]}
+            </p>
           ) : (
             <>
               <p className="bg-[var(--tint)] py-2 text-center text-[12px] font-semibold text-[var(--deep)]">
-                {perfect ? t["week.perfect"] : t["week.top"]}
+                {group.weekMin === 7
+                  ? t["week.perfect"]
+                  : group.weekMin <= 2
+                    ? t[`week.min_${group.weekMin}`]
+                    : fill(t["week.min"], { n: group.weekMin })}
               </p>
               <table className="w-full table-fixed text-center">
                 <colgroup>

@@ -87,16 +87,16 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
               <col className="w-[30px]" />
               <col />
               <col className="w-[100px]" />
-              <col className="w-[46px]" />
-              <col className="w-[46px]" />
+              {group.showKahf && <col className="w-[46px]" />}
+              {group.showMulk && <col className="w-[46px]" />}
             </colgroup>
             <thead>
               <tr className="bg-[var(--tint)] text-[12px] font-semibold text-[var(--deep)]">
                 <th className="py-2">{t["table.number"]}</th>
                 <th className="py-2">{t["table.name"]}</th>
                 <th className="py-2">{t["table.wird"]}</th>
-                <th className="py-2">{t["table.kahf"]}</th>
-                <th className="py-2">{t["table.mulk"]}</th>
+                {group.showKahf && <th className="py-2">{t["table.kahf"]}</th>}
+                {group.showMulk && <th className="py-2">{t["table.mulk"]}</th>}
               </tr>
             </thead>
             <tbody className={dense ? "text-[13px]" : "text-[15px]"}>
@@ -118,29 +118,43 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                       </span>
                     </td>
                     <td>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full bg-[var(--tint)] font-medium text-[#2A1A22] tabular-nums",
-                          dense ? "px-2 py-0.5 text-[12px]" : "px-2.5 py-1 text-[14px]",
-                        )}
-                      >
-                        <span>{from}</span>
-                        {to !== undefined && (
-                          <>
-                            <span className="text-[var(--deep)]" aria-hidden="true">
-                              ←
-                            </span>
-                            <span>{to}</span>
-                          </>
-                        )}
-                      </span>
-                    </td>
-                    <td>{kahfLight(data.marks, m.id, ended) && <Sun label={t["marks.kahf"]} />}</td>
-                    <td>
-                      {hasMark(data.marks, m.id, ended, "mulk") && (
-                        <Crescent label={t["marks.mulk"]} />
+                      {m.hideAmount || m.daysOnly ? (
+                        // Her amount stays private (or she counts days only)
+                        <span className="text-[var(--deep)]">
+                          <span aria-hidden="true">—</span>
+                          <span className="sr-only">{t["table.amount_hidden"]}</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full bg-[var(--tint)] font-medium text-[#2A1A22] tabular-nums",
+                            dense ? "px-2 py-0.5 text-[12px]" : "px-2.5 py-1 text-[14px]",
+                          )}
+                        >
+                          <span>{from}</span>
+                          {to !== undefined && (
+                            <>
+                              <span className="text-[var(--deep)]" aria-hidden="true">
+                                ←
+                              </span>
+                              <span>{to}</span>
+                            </>
+                          )}
+                        </span>
                       )}
                     </td>
+                    {group.showKahf && (
+                      <td>
+                        {kahfLight(data.marks, m.id, ended) && <Sun label={t["marks.kahf"]} />}
+                      </td>
+                    )}
+                    {group.showMulk && (
+                      <td>
+                        {hasMark(data.marks, m.id, ended, "mulk") && (
+                          <Crescent label={t["marks.mulk"]} />
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -152,14 +166,18 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                 {initiative?.name ?? ""}
               </span>
               <span className="flex shrink-0 items-center gap-3 text-slate-600">
-                <span className="flex items-center gap-1">
-                  <Sun label="" legend />
-                  {t["table.legend_kahf"]}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Crescent label="" legend />
-                  {t["table.legend_mulk"]}
-                </span>
+                {group.showKahf && (
+                  <span className="flex items-center gap-1">
+                    <Sun label="" legend />
+                    {t["table.legend_kahf"]}
+                  </span>
+                )}
+                {group.showMulk && (
+                  <span className="flex items-center gap-1">
+                    <Crescent label="" legend />
+                    {t["table.legend_mulk"]}
+                  </span>
+                )}
               </span>
             </div>
             <p className="mt-1.5 text-center text-[10px] text-slate-500">{t["table.verse"]}</p>

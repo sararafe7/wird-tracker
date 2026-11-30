@@ -23,13 +23,13 @@ import { newId } from "@/lib/id";
 import type { Op } from "@/lib/ops";
 import {
   canManageMembers,
-  isGroupManager,
   type Data,
   type Group,
   groupMembers,
   hasMark,
-  tableSentOn,
+  isGroupManager,
   type MarkKind,
+  tableSentOn,
 } from "@/lib/store";
 import {
   clampDaily,
@@ -52,11 +52,12 @@ const MARKS: MarkKind[] = ["kahf", "mulk"];
 interface FormState {
   id?: string;
   name: string;
-  daily: string;
+  daily: string; // empty: days only
   startPage: string;
+  hideAmount: boolean;
 }
 
-const emptyForm: FormState = { name: "", daily: "5", startPage: "1" };
+const emptyForm: FormState = { name: "", daily: "5", startPage: "1", hideAmount: false };
 
 interface Props {
   t: Strings;
@@ -143,14 +144,28 @@ export default function GroupBoard({
     if (!form) return;
     const name = form.name.trim();
     if (!name) return;
-    const daily = clampDaily(Number(form.daily) || 1);
+    // Empty daily pages: only her reading days count; her last pages and start are kept for later
+    const daysOnly = form.daily.trim() === "";
+    const before = members.find((m) => m.id === form.id);
+    const daily = daysOnly ? (before?.daily ?? 1) : clampDaily(Number(form.daily) || 1);
     const startPage = clampPage(Number(form.startPage) || 1);
+    const options = { hideAmount: form.hideAmount, daysOnly };
     apply(
       form.id
-        ? { type: "memberUpdate", id: form.id, name, daily, startPage }
-        : { type: "memberAdd", id: newId(), groupId: group.id, name, daily, startPage },
+        ? { type: "memberUpdate", id: form.id, name, daily, startPage, ...options }
+        : { type: "memberAdd", id: newId(), groupId: group.id, name, daily, startPage, ...options },
     );
     setForm(null);
+  }
+
+  function saveSettings(change: Partial<Pick<Group, "weekMin" | "showKahf" | "showMulk">>) {
+    const next = {
+      weekMin: group.weekMin,
+      showKahf: group.showKahf,
+      showMulk: group.showMulk,
+      ...change,
+    };
+    apply({ type: "groupSettings", id: group.id, ...next });
   }
 
   function remove(id: string) {
@@ -189,7 +204,9 @@ export default function GroupBoard({
   const weekday = dateValue(date).getDay();
   const isFriday = weekday === 5;
   // Kahf is ticked on the Thursday or Friday it counts for
-  const marksToday = MARKS.filter((kind) => kind !== "kahf" || weekday === 4 || weekday === 5);
+  // Only the marks this group shows; Kahf only on the Thursday or Friday it counts for
+  const shownMarks = MARKS.filter((kind) => (kind === "kahf" ? group.showKahf : group.showMulk));
+  const marksToday = shownMarks.filter((kind) => kind !== "kahf" || weekday === 4 || weekday === 5);
   const monthStart = `${date.slice(0, 7)}-01`;
   const monthEnd = `${date.slice(0, 7)}-31`;
   const doneCount = members.filter((m) => dayView(m, records, date).record).length;
@@ -217,27 +234,40 @@ export default function GroupBoard({
             inputMode="numeric"
             min={1}
             max={TOTAL_PAGES}
-            required
             value={form.daily}
             onChange={(e) => setForm({ ...form, daily: e.target.value })}
             className={inputClass}
           />
         </label>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">{t["form.start"]}</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={TOTAL_PAGES}
-            required
-            value={form.startPage}
-            onChange={(e) => setForm({ ...form, startPage: e.target.value })}
-            className={inputClass}
-          />
-        </label>
+        {form.daily.trim() !== "" && (
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">{t["form.start"]}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={TOTAL_PAGES}
+              required
+              value={form.startPage}
+              onChange={(e) => setForm({ ...form, startPage: e.target.value })}
+              className={inputClass}
+            />
+          </label>
+        )}
       </div>
-      <p className="text-xs text-stone-500">{t["form.start_hint"]}</p>
+      <p className="text-xs text-stone-500">
+        {form.daily.trim() === "" ? t["form.daily_empty"] : t["form.start_hint"]}
+      </p>
+      {form.daily.trim() !== "" && <p className="text-xs text-stone-500">{t["form.daily_hint"]}</p>}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={form.hideAmount}
+          onChange={(e) => setForm({ ...form, hideAmount: e.target.checked })}
+          className="h-4 w-4 accent-[var(--color-hasanat)]"
+        />
+        {t["form.hide_amount"]}
+      </label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary flex-1">
           {t["common.save"]}
@@ -446,16 +476,20 @@ export default function GroupBoard({
                     <span className="text-stone-500">{index + 1}.</span> {m.name}
                   </p>
                   <p className={cn("text-sm", done ? "text-hasanat-dark" : "text-slate-600")}>
-                    {done && v.spans.length === 0 ? (
+                    {m.daysOnly ? (
+                      t["wird.days_only"]
+                    ) : done && v.spans.length === 0 ? (
                       fill(t["wird.zero"], { n: v.page })
                     ) : (
                       <SpanText spans={v.spans} t={t} />
                     )}
                   </p>
                   <p className="flex flex-wrap gap-x-2 text-xs text-stone-500">
-                    <span className="whitespace-nowrap">
-                      {fill(t["wird.daily"], { n: m.daily })}
-                    </span>
+                    {!m.daysOnly && (
+                      <span className="whitespace-nowrap">
+                        {fill(t["wird.daily"], { n: m.daily })}
+                      </span>
+                    )}
                     <span className="whitespace-nowrap">
                       {fill(t["wird.month_days"], { n: month.days })}
                     </span>
@@ -487,7 +521,7 @@ export default function GroupBoard({
                   </div>
                 ) : (
                   <>
-                    {manager && (
+                    {manager && !m.daysOnly && (
                       <button
                         type="button"
                         onClick={() => openPicker(m.id)}
@@ -519,8 +553,9 @@ export default function GroupBoard({
                           setForm({
                             id: m.id,
                             name: m.name,
-                            daily: String(m.daily),
+                            daily: m.daysOnly ? "" : String(m.daily),
                             startPage: String(m.startPage),
+                            hideAmount: m.hideAmount,
                           })
                         }
                         aria-label={fill(t["wird.edit"], { name: m.name })}
@@ -559,20 +594,22 @@ export default function GroupBoard({
                 </div>
               )}
 
-              {!manager && MARKS.some((kind) => hasMark(marks, m.id, date, kind)) && (
+              {!manager && shownMarks.some((kind) => hasMark(marks, m.id, date, kind)) && (
                 <div className="mt-2 flex gap-2 ps-13">
-                  {MARKS.filter((kind) => hasMark(marks, m.id, date, kind)).map((kind) => (
-                    <span
-                      key={kind}
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-xs font-medium",
-                        theme.markOn,
-                      )}
-                    >
-                      <Check className="me-1 inline h-3 w-3" aria-hidden="true" />
-                      {t[`marks.${kind}`]}
-                    </span>
-                  ))}
+                  {shownMarks
+                    .filter((kind) => hasMark(marks, m.id, date, kind))
+                    .map((kind) => (
+                      <span
+                        key={kind}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs font-medium",
+                          theme.markOn,
+                        )}
+                      >
+                        <Check className="me-1 inline h-3 w-3" aria-hidden="true" />
+                        {t[`marks.${kind}`]}
+                      </span>
+                    ))}
                 </div>
               )}
 
@@ -645,6 +682,39 @@ export default function GroupBoard({
       )}
 
       {form && !form.id && memberForm}
+
+      {canManage && !form && !reorder && (
+        <section className="card space-y-3 !p-4" aria-labelledby="group-settings-title">
+          <h2 id="group-settings-title" className="font-semibold text-slate-900">
+            {t["settings.title"]}
+          </h2>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t["settings.week_min"]}</span>
+            <select
+              value={group.weekMin}
+              onChange={(e) => saveSettings({ weekMin: Number(e.target.value) })}
+              className={inputClass}
+            >
+              {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(["showKahf", "showMulk"] as const).map((key) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={group[key]}
+                onChange={(e) => saveSettings({ [key]: e.target.checked })}
+                className="h-4 w-4 accent-[var(--color-hasanat)]"
+              />
+              {t[key === "showKahf" ? "settings.show_kahf" : "settings.show_mulk"]}
+            </label>
+          ))}
+        </section>
+      )}
 
       {canManage && !form && !reorder && (
         <section className="card space-y-4 !p-4">

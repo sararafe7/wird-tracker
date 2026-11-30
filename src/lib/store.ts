@@ -59,6 +59,9 @@ export interface Group {
   managerId: string | null;
   audience: Audience;
   createdAt: string; // YYYY-MM-DD
+  weekMin: number; // the weekly card lists members who read at least this many days (1–7)
+  showKahf: boolean; // the Kahf column and toggle
+  showMulk: boolean; // the Mulk column and toggle
 }
 
 export type MarkKind = "kahf" | "mulk";

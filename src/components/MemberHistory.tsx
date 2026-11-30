@@ -3,10 +3,10 @@ import { useEffect, useRef } from "react";
 import { fill, type Strings } from "@/components/ui";
 import {
   dateValue,
-  progress,
   khatmat,
   type Member,
   monthHistory,
+  progress,
   type WirdRecord,
 } from "@/lib/wird";
 
@@ -47,9 +47,14 @@ export default function MemberHistory({ t, member, records, onClose }: Props) {
               {fill(t["history.title"], { name: member.name })}
             </h2>
             <p className="flex flex-wrap gap-x-3 text-sm text-stone-600">
-              {reached !== null && <span>{fill(t["history.reached"], { n: reached })}</span>}
-              <span>{fill(t["history.next"], { n: next })}</span>
-              <span>{fill(t["wird.khatmat"], { n: khatmat(member, records) })}</span>
+              {/* Days only: no pages, from/to or khatmas, just her reading days */}
+              {!member.daysOnly && (
+                <>
+                  {reached !== null && <span>{fill(t["history.reached"], { n: reached })}</span>}
+                  <span>{fill(t["history.next"], { n: next })}</span>
+                  <span>{fill(t["wird.khatmat"], { n: khatmat(member, records) })}</span>
+                </>
+              )}
               <span>
                 {fill(t["history.total_days"], {
                   n: records.filter((r) => r.memberId === member.id).length,
@@ -74,8 +79,12 @@ export default function MemberHistory({ t, member, records, onClose }: Props) {
               <tr className="border-b border-slate-200 text-stone-600">
                 <th className="py-2 text-start font-medium">{t["history.month"]}</th>
                 <th className="py-2 font-medium">{t["history.days"]}</th>
-                <th className="py-2 font-medium">{t["history.pages"]}</th>
-                <th className="py-2 font-medium">{t["history.range"]}</th>
+                {!member.daysOnly && (
+                  <>
+                    <th className="py-2 font-medium">{t["history.pages"]}</th>
+                    <th className="py-2 font-medium">{t["history.range"]}</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -98,16 +107,20 @@ export default function MemberHistory({ t, member, records, onClose }: Props) {
                     )}
                   </td>
                   <td className="py-2 text-center tabular-nums">{m.days}</td>
-                  <td className="py-2 text-center tabular-nums">{m.pages}</td>
-                  <td className="py-2 text-center tabular-nums whitespace-nowrap">
-                    {m.from === null ? (
-                      "–"
-                    ) : (
-                      <>
-                        {m.from} <span className="text-hasanat">←</span> {m.to}
-                      </>
-                    )}
-                  </td>
+                  {!member.daysOnly && (
+                    <>
+                      <td className="py-2 text-center tabular-nums">{m.pages}</td>
+                      <td className="py-2 text-center tabular-nums whitespace-nowrap">
+                        {m.from === null ? (
+                          "–"
+                        ) : (
+                          <>
+                            {m.from} <span className="text-hasanat">←</span> {m.to}
+                          </>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

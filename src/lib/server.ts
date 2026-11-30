@@ -3,11 +3,11 @@ import {
   type Data,
   type Group,
   INITIATIVE_LIMIT,
-  sameName,
   type Initiative,
   type InitiativeSummary,
   type Mark,
   type Person,
+  sameName,
   type TableSend,
 } from "@/lib/store";
 import type { Member, WirdRecord } from "@/lib/wird";
@@ -215,10 +215,10 @@ export async function loadData(db: D1Database, actor: Actor): Promise<Data> {
        ORDER BY created_at`,
       ),
       q(
-        "SELECT id, initiative_id, name, manager_id, audience, created_at FROM vg ORDER BY created_at",
+        "SELECT id, initiative_id, name, manager_id, audience, created_at, week_min, show_kahf, show_mulk FROM vg ORDER BY created_at",
       ),
       q(
-        `SELECT m.id, m.group_id, m.name, m.daily, m.start_page FROM members m
+        `SELECT m.id, m.group_id, m.name, m.daily, m.start_page, m.hide_amount, m.days_only FROM members m
        JOIN vg ON vg.id = m.group_id ORDER BY m.group_id, m.position, m.created_at`,
       ),
       q(
@@ -272,6 +272,9 @@ export async function loadData(db: D1Database, actor: Actor): Promise<Data> {
         managerId: g.manager_id ? String(g.manager_id) : null,
         audience: g.audience === "boys" ? "boys" : "girls",
         createdAt: String(g.created_at).slice(0, 10),
+        weekMin: Number(g.week_min ?? 4),
+        showKahf: Boolean(g.show_kahf ?? 1),
+        showMulk: Boolean(g.show_mulk ?? 1),
       }),
     ),
     members: rows(members).map(
@@ -281,6 +284,8 @@ export async function loadData(db: D1Database, actor: Actor): Promise<Data> {
         name: String(m.name),
         daily: Number(m.daily),
         startPage: Number(m.start_page),
+        hideAmount: Boolean(m.hide_amount),
+        daysOnly: Boolean(m.days_only),
       }),
     ),
     records: rows(records).map(
@@ -506,17 +511,27 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
       await groupRole(db, actor, op.groupId);
       await db
         .prepare(
-          `INSERT INTO members (id, group_id, name, daily, start_page, position)
-           SELECT ?1, ?2, ?3, ?4, ?5, COALESCE(MAX(position), 0) + 1 FROM members WHERE group_id = ?2`,
+          `INSERT INTO members (id, group_id, name, daily, start_page, hide_amount, days_only, position)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, COALESCE(MAX(position), 0) + 1 FROM members WHERE group_id = ?2`,
         )
-        .bind(op.id, op.groupId, op.name, op.daily, op.startPage)
+        .bind(
+          op.id,
+          op.groupId,
+          op.name,
+          op.daily,
+          op.startPage,
+          op.hideAmount ? 1 : 0,
+          op.daysOnly ? 1 : 0,
+        )
         .run();
       return;
     case "memberUpdate":
       await groupRole(db, actor, await memberGroup(db, op.id));
       await db
-        .prepare("UPDATE members SET name = ?, daily = ?, start_page = ? WHERE id = ?")
-        .bind(op.name, op.daily, op.startPage, op.id)
+        .prepare(
+          "UPDATE members SET name = ?, daily = ?, start_page = ?, hide_amount = ?, days_only = ? WHERE id = ?",
+        )
+        .bind(op.name, op.daily, op.startPage, op.hideAmount ? 1 : 0, op.daysOnly ? 1 : 0, op.id)
         .run();
       return;
     case "memberRemove":
@@ -551,6 +566,14 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
         .first<{ initiative_id: string; manager_id: string | null }>();
       if (old && old.initiative_id !== op.initiativeId) throw new HttpError(403, "not your group");
       const managerId = op.manager ? await findOrAddPerson(db, op.manager) : null;
+      // The supervisor may correct the name of this group's manager (already in her initiative);
+      // the manager can too, in «حسابي» (last save wins). Others found by email keep their own name.
+      if (op.manager && managerId && old?.manager_id === managerId) {
+        await db
+          .prepare("UPDATE staff SET name = ? WHERE id = ?")
+          .bind(op.manager.name, managerId)
+          .run();
+      }
       // The WHERE keeps an existing group in its initiative even if two saves race
       await db
         .prepare(
@@ -650,6 +673,20 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
         .bind(op.plain ? 1 : 0, op.id)
         .run();
       return;
+    case "groupSettings":
+      // The group's manager or the initiative's supervisors
+      await groupRole(db, actor, op.id);
+      await db
+        .prepare("UPDATE groups SET week_min = ?, show_kahf = ?, show_mulk = ? WHERE id = ?")
+        .bind(op.weekMin, op.showKahf ? 1 : 0, op.showMulk ? 1 : 0, op.id)
+        .run();
+      return;
+    case "profileRename": {
+      // Only her own name; someone with no record yet (an app admin) gets one with name and email
+      const staffId = await ensureStaff(db, actor);
+      await db.prepare("UPDATE staff SET name = ? WHERE id = ?").bind(op.name, staffId).run();
+      return;
+    }
     case "tableSent":
       await requireManagerOf(db, actor, op.groupId);
       if (!isRecentDate(op.date)) throw new HttpError(400, "not a recent day");

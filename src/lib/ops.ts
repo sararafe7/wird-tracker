@@ -41,8 +41,18 @@ export const opSchema = z.discriminatedUnion("type", [
     name,
     daily: page,
     startPage: page,
+    hideAmount: z.boolean(),
+    daysOnly: z.boolean(),
   }),
-  z.object({ type: z.literal("memberUpdate"), id, name, daily: page, startPage: page }),
+  z.object({
+    type: z.literal("memberUpdate"),
+    id,
+    name,
+    daily: page,
+    startPage: page,
+    hideAmount: z.boolean(),
+    daysOnly: z.boolean(),
+  }),
   z.object({ type: z.literal("memberRemove"), id }),
   z.object({ type: z.literal("memberMove"), id, dir: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({
@@ -55,6 +65,16 @@ export const opSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("groupRemove"), id }),
   z.object({ type: z.literal("initiativeCreate"), id, name }),
+  // The group's manager or the initiative's supervisors
+  z.object({
+    type: z.literal("groupSettings"),
+    id,
+    weekMin: z.number().int().min(1).max(7),
+    showKahf: z.boolean(),
+    showMulk: z.boolean(),
+  }),
+  // Her own display name
+  z.object({ type: z.literal("profileRename"), name }),
   // Its supervisors, or any app admin
   z.object({ type: z.literal("initiativeRename"), id, name }),
   // An initiative's image, set by its supervisors only;
@@ -99,6 +119,7 @@ const INSTANT = new Set<Op["type"]>([
   "memberMove",
   "groupRemove",
   "tableSent",
+  "groupSettings",
 ]);
 
 export function reloadsAfter(op: Op): boolean {
@@ -128,6 +149,8 @@ export function applyOp(data: Data, op: Op): Data {
             name: op.name,
             daily: op.daily,
             startPage: op.startPage,
+            hideAmount: op.hideAmount,
+            daysOnly: op.daysOnly,
           },
         ],
       };
@@ -135,13 +158,31 @@ export function applyOp(data: Data, op: Op): Data {
       return {
         ...data,
         members: data.members.map((m) =>
-          m.id === op.id ? { ...m, name: op.name, daily: op.daily, startPage: op.startPage } : m,
+          m.id === op.id
+            ? {
+                ...m,
+                name: op.name,
+                daily: op.daily,
+                startPage: op.startPage,
+                hideAmount: op.hideAmount,
+                daysOnly: op.daysOnly,
+              }
+            : m,
         ),
       };
     case "memberRemove":
       return withoutMembers(data, new Set([op.id]));
     case "memberMove":
       return { ...data, members: moveMember(data.members, op.id, op.dir) };
+    case "groupSettings":
+      return {
+        ...data,
+        groups: data.groups.map((g) =>
+          g.id === op.id
+            ? { ...g, weekMin: op.weekMin, showKahf: op.showKahf, showMulk: op.showMulk }
+            : g,
+        ),
+      };
     case "groupRemove": {
       const gone = new Set(data.members.filter((m) => m.groupId === op.id).map((m) => m.id));
       return { ...withoutMembers(data, gone), groups: data.groups.filter((g) => g.id !== op.id) };
