@@ -32,6 +32,7 @@ import {
   tableSentOn,
 } from "@/lib/store";
 import {
+  addDays,
   clampDaily,
   clampPage,
   dateValue,
@@ -42,6 +43,7 @@ import {
   type Member,
   stats,
   TOTAL_PAGES,
+  weekStart,
 } from "@/lib/wird";
 import { cn } from "@/utils/cn";
 
@@ -202,6 +204,15 @@ export default function GroupBoard({
   })}`;
   const hijri = hijriDate(date, false);
   const weekday = dateValue(date).getDay();
+  // This week's days so far (from Sunday) and always yesterday, oldest first
+  const quickDays: string[] = [];
+  for (
+    let d = addDays(today, -1) < weekStart(today) ? addDays(today, -1) : weekStart(today);
+    d <= today;
+    d = addDays(d, 1)
+  ) {
+    quickDays.push(d);
+  }
   const isFriday = weekday === 5;
   // Kahf is ticked on the Thursday or Friday it counts for
   // Only the marks this group shows; Kahf only on the Thursday or Friday it counts for
@@ -317,9 +328,31 @@ export default function GroupBoard({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <label className="flex flex-1 items-center gap-2 text-sm">
-            <span className="shrink-0 text-stone-600">{t["wird.date"]}</span>
+        {/* The day to record: this week's days up to today (yesterday always), or any earlier date */}
+        <fieldset className="flex flex-wrap items-center gap-1.5">
+          <legend className="sr-only">{t["wird.date"]}</legend>
+          {quickDays.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={date === d}
+              onClick={() => setDate(d)}
+              className={cn(
+                "rounded-full border px-3 py-1 text-sm",
+                date === d
+                  ? "border-hasanat bg-hasanat text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              )}
+            >
+              {d === today
+                ? t["wird.today"]
+                : d === addDays(today, -1)
+                  ? t["wird.yesterday"]
+                  : dayName(d)}
+            </button>
+          ))}
+          <label className="ms-auto flex items-center gap-1 text-sm">
+            <span className="sr-only">{t["wird.other_day"]}</span>
             <input
               type="date"
               value={date}
@@ -327,19 +360,10 @@ export default function GroupBoard({
               onChange={(e) =>
                 e.target.value && setDate(e.target.value > today ? today : e.target.value)
               }
-              className={cn(inputClass, "py-1.5")}
+              className={cn(inputClass, "w-auto py-1 text-sm")}
             />
           </label>
-          {date !== today && (
-            <button
-              type="button"
-              className="btn-secondary !px-3 !py-1.5 text-sm"
-              onClick={() => setDate(today)}
-            >
-              {t["wird.back_today"]}
-            </button>
-          )}
-        </div>
+        </fieldset>
         {members.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary !px-4 !py-2 text-sm" onClick={onTable}>

@@ -97,6 +97,7 @@ const THANKED = new Set<Op["type"]>([
   "initiativeRename",
   "imageSet",
   "supervisorAdd",
+  "managerEdit",
   "profileRename",
   "groupSettings",
 ]);
@@ -106,7 +107,8 @@ interface GroupForm {
   id?: string;
   name: string;
   manager: string; // "" for nobody, a person id, or NEW_MANAGER
-  managerName: string; // the group's current manager's name, which the supervisor may correct
+  // The current manager: shown ("view"), her details edited ("details"), or another picked ("change")
+  managerMode: "view" | "details" | "change";
   newName: string;
   newEmail: string;
   audience: Audience;
@@ -393,17 +395,11 @@ function InitiativeSection({
       id: g.id,
       name: g.name,
       manager: g.managerId ?? "",
-      managerName: personName(data, g.managerId) ?? "",
+      managerMode: g.managerId ? "view" : "change",
       newName: "",
       newEmail: "",
       audience: g.audience,
     });
-  }
-
-  // The manager this group already has (not a newly picked one): her name can be corrected here
-  function isCurrentManager(form: GroupForm): boolean {
-    const g = groups.find((x) => x.id === form.id);
-    return Boolean(g?.managerId) && form.manager === g?.managerId;
   }
 
   function saveGroup(e: { preventDefault(): void }) {
@@ -420,9 +416,13 @@ function InitiativeSection({
       if (!manager.name || !manager.email) return;
     } else if (groupForm.manager) {
       const p = candidates.find((c) => c.id === groupForm.manager);
-      // Her name as corrected here, when she already manages this group
-      const renamed = isCurrentManager(groupForm) ? groupForm.managerName.trim() : "";
-      if (p) manager = { name: renamed || p.name, email: p.email };
+      if (p) manager = { name: p.name, email: p.email };
+    }
+    // Leaving the group without its manager: ask first
+    const before = groups.find((g) => g.id === groupForm.id)?.managerId;
+    if (before && !manager) {
+      const who = personName(data, before) ?? "";
+      if (!confirm(fill(t["managers.remove_confirm"], { name: who, groups: name }))) return;
     }
     apply({
       type: "groupSave",
@@ -440,6 +440,12 @@ function InitiativeSection({
     apply({ type: "groupRemove", id: g.id });
     setGroupForm(null);
   }
+
+  // The group's current manager, while the form shows her rather than the picker
+  const editedGroup = groupForm ? groups.find((g) => g.id === groupForm.id) : undefined;
+  const current = editedGroup?.managerId
+    ? data.people.find((p) => p.id === editedGroup.managerId)
+    : undefined;
 
   // Editing a group opens its settings in place of its card; a new group's form opens below
   const groupFormEl = groupForm && (
@@ -461,35 +467,70 @@ function InitiativeSection({
         />
       </label>
       <div className="space-y-2">
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">{t["groups.manager"]}</span>
-          <select
-            value={groupForm.manager}
-            onChange={(e) => setGroupForm({ ...groupForm, manager: e.target.value })}
-            className={inputClass}
-          >
-            <option value="">{t["groups.no_manager"]}</option>
-            {candidates.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id === data.me.staffId ? `${p.name} (${t["staff.you"]})` : p.name}
-              </option>
-            ))}
-            <option value={NEW_MANAGER}>{t["groups.manager_new"]}</option>
-          </select>
-        </label>
-        {isCurrentManager(groupForm) && (
+        {groupForm.managerMode !== "change" && current && (
+          <div className="space-y-2">
+            <span className="block text-sm font-medium">{t["groups.manager"]}</span>
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
+              <span className="block">{current.name}</span>
+              <span className="block text-xs text-stone-500" dir="ltr">
+                {current.email}
+              </span>
+            </p>
+            {groupForm.managerMode === "details" ? (
+              <ManagerEditor
+                t={t}
+                apply={apply}
+                initiative={initiative}
+                person={current}
+                groups={groups.filter((g) => g.managerId === current.id)}
+                // Saving reloads her groups, so the group form closes with it
+                onClose={(saved) =>
+                  saved ? setGroupForm(null) : setGroupForm({ ...groupForm, managerMode: "view" })
+                }
+              />
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {!initiative.supervisorIds.includes(current.id) && (
+                  <button
+                    type="button"
+                    className="btn-secondary !px-3 !py-1.5 text-sm"
+                    onClick={() => setGroupForm({ ...groupForm, managerMode: "details" })}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    {t["managers.edit_details"]}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary !px-3 !py-1.5 text-sm"
+                  onClick={() => setGroupForm({ ...groupForm, managerMode: "change" })}
+                >
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  {t["managers.change"]}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {(groupForm.managerMode === "change" || !current) && (
           <label className="block space-y-1">
-            <span className="text-sm font-medium">{t["groups.manager_name"]}</span>
-            <input
-              required
-              maxLength={80}
-              value={groupForm.managerName}
-              onChange={(e) => setGroupForm({ ...groupForm, managerName: e.target.value })}
+            <span className="text-sm font-medium">{t["groups.manager"]}</span>
+            <select
+              value={groupForm.manager}
+              onChange={(e) => setGroupForm({ ...groupForm, manager: e.target.value })}
               className={inputClass}
-            />
+            >
+              <option value="">{t["groups.no_manager"]}</option>
+              {candidates.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id === data.me.staffId ? `${p.name} (${t["staff.you"]})` : p.name}
+                </option>
+              ))}
+              <option value={NEW_MANAGER}>{t["groups.manager_new"]}</option>
+            </select>
           </label>
         )}
-        {groupForm.manager === NEW_MANAGER && (
+        {groupForm.managerMode === "change" && groupForm.manager === NEW_MANAGER && (
           <>
             <input
               required
@@ -684,7 +725,7 @@ function InitiativeSection({
                 setGroupForm({
                   name: "",
                   manager: "",
-                  managerName: "",
+                  managerMode: "change",
                   newName: "",
                   newEmail: "",
                   audience: "girls",
@@ -700,6 +741,10 @@ function InitiativeSection({
 
           {supervisor && groups.length > 0 && (
             <SendsGrid t={t} data={data} groups={groups} today={today} />
+          )}
+
+          {supervisor && (
+            <ManagersSection t={t} data={data} apply={apply} initiative={initiative} />
           )}
 
           {supervisor && (
@@ -1021,6 +1066,198 @@ function DeleteInitiative({
 }
 
 /** An initiative's supervisors, with a form to add one by email */
+/**
+ * A manager's name and email, for all her groups in this initiative (a supervisor's own page).
+ * A new email moves her groups to that address; removing her leaves them without a manager.
+ */
+function ManagerEditor({
+  t,
+  apply,
+  initiative,
+  person,
+  groups,
+  onClose,
+}: {
+  t: Strings;
+  apply: (op: Op) => void;
+  initiative: Initiative;
+  person: Person;
+  groups: Group[];
+  onClose: (saved: boolean) => void;
+}) {
+  const [name, setName] = useState(person.name);
+  const [email, setEmail] = useState(person.email);
+  const newEmail = email.trim().toLowerCase();
+  const emailChanged = newEmail !== "" && newEmail !== person.email;
+  const groupNames = groups.map((g) => g.name).join("، ");
+
+  function save() {
+    const value = name.trim();
+    if (!value || !newEmail) return;
+    if (value === person.name && !emailChanged) return onClose(false);
+    apply({
+      type: "managerEdit",
+      initiativeId: initiative.id,
+      personId: person.id,
+      name: value,
+      email: newEmail,
+    });
+    onClose(true);
+  }
+
+  function remove() {
+    if (!confirm(fill(t["managers.remove_confirm"], { name: person.name, groups: groupNames })))
+      return;
+    apply({ type: "managerRemove", initiativeId: initiative.id, personId: person.id });
+    onClose(true);
+  }
+
+  // Not a <form>: it also opens inside the group's form, so Enter saves from each field
+  const onEnter = (e: { key: string; preventDefault(): void }) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      save();
+    }
+  };
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">{t["form.name"]}</span>
+        <input
+          required
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={onEnter}
+          className={inputClass}
+        />
+      </label>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">{t["managers.email"]}</span>
+        <input
+          required
+          type="email"
+          dir="ltr"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={onEnter}
+          className={cn(inputClass, "text-end")}
+        />
+      </label>
+      {emailChanged && <p className="text-xs text-amber-800">{t["managers.email_warning"]}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary flex-1" onClick={save}>
+          {t["common.save"]}
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => onClose(false)}>
+          {t["common.cancel"]}
+        </button>
+        <button type="button" className="btn-secondary text-red-700" onClick={remove}>
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          {groups.length > 1 ? t["managers.remove_many"] : t["managers.remove"]}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** «المسؤولون/ات»: everyone who manages a group in the initiative, for its supervisors */
+function ManagersSection({
+  t,
+  data,
+  apply,
+  initiative,
+}: {
+  t: Strings;
+  data: Data;
+  apply: (op: Op) => void;
+  initiative: Initiative;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const groups = initiativeGroups(data, initiative.id);
+  const managers = data.people
+    .map((p) => ({ p, own: groups.filter((g) => g.managerId === p.id) }))
+    .filter(({ own }) => own.length > 0);
+
+  function removeSupervisor(p: Person, own: Group[]) {
+    const names = own.map((g) => g.name).join("، ");
+    if (!confirm(fill(t["managers.remove_confirm"], { name: p.name, groups: names }))) return;
+    apply({ type: "managerRemove", initiativeId: initiative.id, personId: p.id });
+  }
+
+  return (
+    <div className="space-y-3 pt-2">
+      <h2 className="text-lg font-semibold text-slate-900">{t["managers.title"]}</h2>
+      {managers.length === 0 ? (
+        <p className="text-sm text-stone-600">{t["managers.empty"]}</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-white">
+          {managers.map(({ p, own }) => {
+            // A supervisor of this initiative: her details are kept in the supervisors' section
+            const locked = initiative.supervisorIds.includes(p.id);
+            return (
+              <li key={p.id} className="space-y-2 px-4 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="block truncate">{p.name}</span>
+                    <span className="block truncate text-xs text-stone-500" dir="ltr">
+                      {p.email}
+                    </span>
+                    <span className="block text-xs text-stone-600">
+                      {fill(t["managers.groups"], { groups: own.map((g) => g.name).join("، ") })}
+                    </span>
+                    {locked && (
+                      <span className="block text-xs text-stone-500">
+                        {p.id === data.me.staffId ? t["staff.you"] : t["managers.is_supervisor"]}
+                      </span>
+                    )}
+                    {!p.linked && (
+                      <span className="block text-xs text-amber-700">
+                        {t["staff.not_signed_in"]}
+                      </span>
+                    )}
+                  </span>
+                  {locked ? (
+                    <button
+                      type="button"
+                      className="btn-secondary shrink-0 !px-3 !py-1.5 text-sm text-red-700"
+                      onClick={() => removeSupervisor(p, own)}
+                    >
+                      {own.length > 1 ? t["managers.remove_many"] : t["managers.remove"]}
+                    </button>
+                  ) : (
+                    editing !== p.id && (
+                      <button
+                        type="button"
+                        className="btn-secondary shrink-0 !px-3 !py-1.5 text-sm"
+                        onClick={() => setEditing(p.id)}
+                        aria-label={fill(t["wird.edit"], { name: p.name })}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                        {t["managers.edit"]}
+                      </button>
+                    )
+                  )}
+                </div>
+                {editing === p.id && (
+                  <ManagerEditor
+                    t={t}
+                    apply={apply}
+                    initiative={initiative}
+                    person={p}
+                    groups={own}
+                    onClose={() => setEditing(null)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function SupervisorsSection({
   t,
   data,

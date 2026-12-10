@@ -99,6 +99,11 @@ export const opSchema = z.discriminatedUnion("type", [
   // «أرسلتُ الجدول ✓», or undone with sent: false; the group's manager only
   z.object({ type: z.literal("tableSent"), groupId: id, date, sent: z.boolean() }),
   z.object({ type: z.literal("supervisorAdd"), initiativeId: id, ...person.shape }),
+  // A manager's name and email, for all her groups in the initiative; its supervisors only.
+  // A new email moves her groups to that person; the old one loses access to them.
+  z.object({ type: z.literal("managerEdit"), initiativeId: id, personId: id, ...person.shape }),
+  // Leaves all her groups in the initiative without a manager; members and readings stay
+  z.object({ type: z.literal("managerRemove"), initiativeId: id, personId: id }),
   z.object({ type: z.literal("supervisorRemove"), initiativeId: id, personId: id }),
   // App admins only
   z.object({ type: z.literal("initiativeSuspend"), id, suspended: z.boolean() }),

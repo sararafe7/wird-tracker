@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Send, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Send, X } from "lucide-react";
 import { useState } from "react";
 import {
   Badge,
@@ -10,7 +10,7 @@ import {
   useShareFont,
 } from "@/components/share";
 import { dayTheme, SHARE_THEMES } from "@/components/theme";
-import type { Strings } from "@/components/ui";
+import { fill, type Strings } from "@/components/ui";
 import type { Op } from "@/lib/ops";
 import {
   type Data,
@@ -34,15 +34,16 @@ interface Props {
 }
 
 /**
- * Screenshot-ready table of the next day's wird, sized to fit one phone screen.
+ * Screenshot-ready table of a day's wird, sized to fit one phone screen. It opens on today's
+ * (the wird day runs to 5 AM), since the table is sent in the morning; the › arrow previews tomorrow.
  * Pages are for the table's date; the heart and Mulk report the day that just ended.
  * Kahf shows the most recent Friday's tick all week, so a missed Kahf shows until the next one (see kahfLight).
- * The group's manager marks here that she sent today's table («أرسلتُ الجدول ✓»).
+ * The group's manager marks here that she sent the table she is viewing («أرسلتُ الجدول ✓»).
  * The whole table takes its colours from the day's heart.
  */
 export default function GroupTable({ t, data, group, today, apply, onClose }: Props) {
   useShareFont();
-  const [date, setDate] = useState(() => addDays(today, 1));
+  const [date, setDate] = useState(today);
   const ended = addDays(date, -1);
   const day = dayTheme(SHARE_THEMES[group.audience], ended);
   const initiative = data.initiatives.find((i) => i.id === group.initiativeId);
@@ -55,8 +56,9 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
   const colours = shareStyle(day);
   // Kahf read any day from the most recent Friday up to the day that just ended
   const manager = isGroupManager(data, group);
-  // Sending happens today, for tomorrow's wird, whichever day the table is showing
-  const sentToday = tableSentOn(data, group.id, today);
+  // «أرسلتُ الجدول ✓» marks the table being viewed; the server takes days near today only
+  const sent = tableSentOn(data, group.id, date);
+  const canMarkSent = date >= addDays(today, -7) && date <= addDays(today, 1);
   const navButton = shareNavButton;
 
   return (
@@ -186,26 +188,21 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
       </div>
 
       <nav data-share-nav className="sticky bottom-0 bg-[var(--page)]/95 px-3 py-3">
-        {manager && (
+        {manager && canMarkSent && (
           <div className="mx-auto mb-2 flex max-w-md justify-center">
-            {sentToday ? (
+            {sent ? (
               <button
                 type="button"
-                onClick={() =>
-                  apply({ type: "tableSent", groupId: group.id, date: today, sent: false })
-                }
+                onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: false })}
                 className={cn(shareNavButton, "inline-flex items-center gap-1.5 px-4 py-2 text-sm")}
               >
-                <Check className="h-4 w-4" aria-hidden="true" />
-                {t["table.sent_done"]}
+                {fill(t["table.sent_done"], { day: dayName(date) })}
                 <span className="text-slate-500">· {t["table.sent_undo"]}</span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() =>
-                  apply({ type: "tableSent", groupId: group.id, date: today, sent: true })
-                }
+                onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: true })}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[var(--deep)] px-5 py-2.5 text-sm font-semibold text-white shadow"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />

@@ -465,6 +465,15 @@ function isThursdayOrFriday(date: string): boolean {
   return day === 4 || day === 5;
 }
 
+/** The person manages at least one group in the initiative */
+async function requireManagerIn(db: D1Database, initiativeId: string, personId: string) {
+  const row = await db
+    .prepare("SELECT 1 FROM groups WHERE initiative_id = ? AND manager_id = ? LIMIT 1")
+    .bind(initiativeId, personId)
+    .first();
+  if (!row) throw new HttpError(403, "not a manager in this initiative");
+}
+
 /** A table can be marked sent for a recent day only, not far back or ahead */
 function isRecentDate(date: string): boolean {
   const t = Date.parse(`${date}T12:00:00Z`);
@@ -566,14 +575,6 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
         .first<{ initiative_id: string; manager_id: string | null }>();
       if (old && old.initiative_id !== op.initiativeId) throw new HttpError(403, "not your group");
       const managerId = op.manager ? await findOrAddPerson(db, op.manager) : null;
-      // The supervisor may correct the name of this group's manager (already in her initiative);
-      // the manager can too, in «حسابي» (last save wins). Others found by email keep their own name.
-      if (op.manager && managerId && old?.manager_id === managerId) {
-        await db
-          .prepare("UPDATE staff SET name = ? WHERE id = ?")
-          .bind(op.manager.name, managerId)
-          .run();
-      }
       // The WHERE keeps an existing group in its initiative even if two saves race
       await db
         .prepare(
@@ -698,6 +699,44 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
         )
         .bind(op.groupId, op.date)
         .run();
+      return;
+    case "managerEdit": {
+      await requireSupervisorOf(db, actor, op.initiativeId);
+      await requireManagerIn(db, op.initiativeId, op.personId);
+      // A supervisor's details are hers to change («حسابي») or the supervisors' section's
+      const sup = await db
+        .prepare("SELECT 1 FROM initiative_supervisors WHERE initiative_id = ? AND staff_id = ?")
+        .bind(op.initiativeId, op.personId)
+        .first();
+      if (sup) throw new HttpError(403, "a supervisor's details are not edited here");
+      const row = await db
+        .prepare("SELECT email FROM staff WHERE id = ?")
+        .bind(op.personId)
+        .first<{ email: string }>();
+      if (!row) throw new HttpError(403, "no such person");
+      if (row.email === op.email) {
+        // Same email: only her name (she can change it too, in «حسابي»; last save wins)
+        await db.prepare("UPDATE staff SET name = ? WHERE id = ?").bind(op.name, op.personId).run();
+        return;
+      }
+      // A new email: her groups here move to that person (someone already in the app keeps her own
+      // name). The old email loses them; with no other role her row and its sign-in link are removed.
+      const newPersonId = await findOrAddPerson(db, { name: op.name, email: op.email });
+      await db
+        .prepare("UPDATE groups SET manager_id = ? WHERE initiative_id = ? AND manager_id = ?")
+        .bind(newPersonId, op.initiativeId, op.personId)
+        .run();
+      await prune(db, [op.personId]);
+      return;
+    }
+    case "managerRemove":
+      await requireSupervisorOf(db, actor, op.initiativeId);
+      await requireManagerIn(db, op.initiativeId, op.personId);
+      await db
+        .prepare("UPDATE groups SET manager_id = NULL WHERE initiative_id = ? AND manager_id = ?")
+        .bind(op.initiativeId, op.personId)
+        .run();
+      await prune(db, [op.personId]);
       return;
     case "supervisorAdd": {
       await requireSupervisorOf(db, actor, op.initiativeId);
