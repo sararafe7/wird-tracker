@@ -48,6 +48,9 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
   const day = dayTheme(SHARE_THEMES[group.audience], ended);
   const initiative = data.initiatives.find((i) => i.id === group.initiativeId);
   const members = groupMembers(data, group.id);
+  // The heart and marks report days from the group's «تاريخ بدء المتابعة» on
+  const counted = ended >= group.followStart;
+  const marks = data.marks.filter((k) => k.date >= group.followStart);
   const d = dateValue(date);
   const numeric = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   const hijri = hijriDate(date);
@@ -106,7 +109,8 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                 const v = dayView(m, data.records, date);
                 const from = v.spans[0]?.from ?? v.page;
                 const to = v.spans.at(-1)?.to;
-                const readEnded = dayView(m, data.records, ended).record !== null;
+                // Nothing before «تاريخ بدء المتابعة» shows; pages still count every reading
+                const readEnded = counted && dayView(m, data.records, ended).record !== null;
                 return (
                   <tr
                     key={m.id}
@@ -146,13 +150,11 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                       )}
                     </td>
                     {group.showKahf && (
-                      <td>
-                        {kahfLight(data.marks, m.id, ended) && <Sun label={t["marks.kahf"]} />}
-                      </td>
+                      <td>{kahfLight(marks, m.id, ended) && <Sun label={t["marks.kahf"]} />}</td>
                     )}
                     {group.showMulk && (
                       <td>
-                        {hasMark(data.marks, m.id, ended, "mulk") && (
+                        {hasMark(marks, m.id, ended, "mulk") && (
                           <Crescent label={t["marks.mulk"]} />
                         )}
                       </td>

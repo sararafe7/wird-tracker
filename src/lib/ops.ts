@@ -72,7 +72,10 @@ export const opSchema = z.discriminatedUnion("type", [
     weekMin: z.number().int().min(1).max(7),
     showKahf: z.boolean(),
     showMulk: z.boolean(),
+    followStart: date,
   }),
+  // The same «تاريخ بدء المتابعة» for every group of the initiative; its supervisors only
+  z.object({ type: z.literal("followStartAll"), initiativeId: id, date }),
   // Her own display name
   z.object({ type: z.literal("profileRename"), name }),
   // Its supervisors, or any app admin
@@ -125,6 +128,7 @@ const INSTANT = new Set<Op["type"]>([
   "groupRemove",
   "tableSent",
   "groupSettings",
+  "followStartAll",
 ]);
 
 export function reloadsAfter(op: Op): boolean {
@@ -184,8 +188,21 @@ export function applyOp(data: Data, op: Op): Data {
         ...data,
         groups: data.groups.map((g) =>
           g.id === op.id
-            ? { ...g, weekMin: op.weekMin, showKahf: op.showKahf, showMulk: op.showMulk }
+            ? {
+                ...g,
+                weekMin: op.weekMin,
+                showKahf: op.showKahf,
+                showMulk: op.showMulk,
+                followStart: op.followStart,
+              }
             : g,
+        ),
+      };
+    case "followStartAll":
+      return {
+        ...data,
+        groups: data.groups.map((g) =>
+          g.initiativeId === op.initiativeId ? { ...g, followStart: op.date } : g,
         ),
       };
     case "groupRemove": {

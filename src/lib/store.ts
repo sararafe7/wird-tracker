@@ -62,6 +62,7 @@ export interface Group {
   weekMin: number; // the weekly card lists members who read at least this many days (1–7)
   showKahf: boolean; // the Kahf column and toggle
   showMulk: boolean; // the Mulk column and toggle
+  followStart: string; // «تاريخ بدء المتابعة» (YYYY-MM-DD): earlier days don't count anywhere
 }
 
 export type MarkKind = "kahf" | "mulk";
@@ -159,20 +160,22 @@ const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) /
 /**
  * How a group is doing, for its supervisor. The colour is about sending the table only: green when
  * today's table was sent, yellow when not yet today (sent 1–2 days ago), red when no table was sent
- * for 3 days or more, or ever. Member activity is reported separately.
+ * for 3 days or more. Days before the group's «تاريخ بدء المتابعة» don't count. Member activity is
+ * reported separately.
  */
 export function groupHealth(data: Data, group: Group, today: string): GroupHealth {
   const members = groupMembers(data, group.id);
-  const weekAgo = dayNumber(today) - 6;
+  // Only days from «تاريخ بدء المتابعة» count
+  const from = Math.max(dayNumber(today) - 6, dayNumber(group.followStart));
   const active = members.filter((m) =>
-    data.records.some(
-      (r) => r.memberId === m.id && r.date <= today && dayNumber(r.date) >= weekAgo,
-    ),
+    data.records.some((r) => r.memberId === m.id && r.date <= today && dayNumber(r.date) >= from),
   ).length;
-  const last = lastSent(data, group.id, today);
+  const sent = lastSent(data, group.id, today);
+  const last = sent !== null && sent >= group.followStart ? sent : null;
   const sentDaysAgo = last === null ? null : dayNumber(today) - dayNumber(last);
-  const status: GroupStatus =
-    sentDaysAgo === null || sentDaysAgo >= 3 ? "red" : sentDaysAgo === 0 ? "green" : "yellow";
+  // Never sent since the start: as if last sent the day before it (start today = not yet today)
+  const ago = sentDaysAgo ?? dayNumber(today) - dayNumber(group.followStart) + 1;
+  const status: GroupStatus = ago >= 3 ? "red" : ago === 0 ? "green" : "yellow";
   return { members: members.length, active, sentDaysAgo, status };
 }
 

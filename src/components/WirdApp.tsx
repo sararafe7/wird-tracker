@@ -98,6 +98,7 @@ const THANKED = new Set<Op["type"]>([
   "imageSet",
   "supervisorAdd",
   "managerEdit",
+  "followStartAll",
   "profileRename",
   "groupSettings",
 ]);
@@ -770,6 +771,7 @@ function InitiativeSection({
                 label={t["image.initiative_label"]}
                 apply={apply}
               />
+              <FollowStartAll t={t} initiative={initiative} apply={apply} today={today} />
               <DeleteInitiative t={t} initiative={initiative} apply={apply} />
             </div>
           )}
@@ -788,11 +790,54 @@ const STATUS_BAR: Record<GroupStatus, string> = {
 /** Why a card is yellow or red (it is always about sending the table); nothing for green */
 function statusReason(t: Strings, h: GroupHealth): string | null {
   if (h.status === "green") return null;
+  if (h.status === "yellow") return t["reason.not_today"];
   if (h.sentDaysAgo === null) return t["reason.never"];
   if (h.sentDaysAgo >= 3) {
     return fill(t[h.sentDaysAgo <= 10 ? "reason.days" : "reason.days_many"], { n: h.sentDaysAgo });
   }
   return t["reason.not_today"];
+}
+
+/** The same «تاريخ بدء المتابعة» for every group of the initiative at once */
+function FollowStartAll({
+  t,
+  initiative,
+  apply,
+  today,
+}: {
+  t: Strings;
+  initiative: Initiative;
+  apply: (op: Op) => void;
+  today: string;
+}) {
+  const [date, setDate] = useState(today);
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!date || date > today) return;
+        const shown = dateValue(date).toLocaleDateString("ar", { day: "numeric", month: "long" });
+        if (!confirm(fill(t["settings.follow_start_all_confirm"], { date: shown }))) return;
+        apply({ type: "followStartAll", initiativeId: initiative.id, date });
+      }}
+    >
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">{t["settings.follow_start_all"]}</span>
+        <input
+          type="date"
+          required
+          value={date}
+          max={today}
+          onChange={(e) => setDate(e.target.value)}
+          className={inputClass}
+        />
+      </label>
+      <button type="submit" className="btn-secondary w-full !py-2 text-sm">
+        {t["settings.follow_start_all"]}
+      </button>
+    </form>
+  );
 }
 
 /** What the card colours mean, under the cards */
@@ -864,8 +909,9 @@ function GroupCard({
               />
             </span>
           </p>
-          {/* A red card's reason already says how long no table was sent */}
-          {h.status !== "red" && (
+          {/* A red card's reason already says how long no table was sent; before any send since
+              the start date, the reason alone says it */}
+          {h.status !== "red" && h.sentDaysAgo !== null && (
             <p
               className={cn(
                 "text-sm font-medium",
@@ -978,11 +1024,12 @@ function SendsGrid({
                 </th>
                 {days.map((_, k) => {
                   const date = addDays(start, k);
-                  // Nothing to show for days still ahead, or before the group existed
-                  if (date > today || date < g.createdAt) {
+                  const sent = tableSentOn(data, g.id, date);
+                  // Empty: days ahead, days before «تاريخ بدء المتابعة», and today until it is sent
+                  // (✗ only once the day has passed at 5 AM)
+                  if (date > today || date < g.followStart || (date === today && !sent)) {
                     return <td key={date} className="px-1 py-1.5 text-stone-300" />;
                   }
-                  const sent = tableSentOn(data, g.id, date);
                   return (
                     <td
                       key={date}

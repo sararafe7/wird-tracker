@@ -315,5 +315,9 @@
   "managers.is_supervisor": "مشرف/ة في هذه المبادرة",
   "wird.today": "اليوم",
   "wird.yesterday": "أمس",
-  "wird.other_day": "يوم آخر"
+  "wird.other_day": "يوم آخر",
+  "settings.follow_start": "تاريخ بدء المتابعة",
+  "settings.follow_start_hint": "الأيّام الّتي قبله لا تدخل في الإرسال ولا في متميّزة الأسبوع، والقراءات المسجّلة قبله محفوظة.",
+  "settings.follow_start_all": "تعيين تاريخ البدء لكلّ المجموعات",
+  "settings.follow_start_all_confirm": "تعيين {date} تاريخًا لبدء المتابعة في كلّ مجموعات المبادرة؟"
 }

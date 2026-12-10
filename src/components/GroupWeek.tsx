@@ -27,9 +27,10 @@ export default function GroupWeek({ t, data, group, today, onClose }: Props) {
   const initiative = data.initiatives.find((i) => i.id === group.initiativeId);
   const end = addDays(start, 6);
   const hijri = hijriRange(start, end);
+  // Days before «تاريخ بدء المتابعة» don't count
   const { stars, anyRead } = weekStars(
     groupMembers(data, group.id),
-    data.records,
+    data.records.filter((r) => r.date >= group.followStart),
     start,
     group.weekMin,
   );

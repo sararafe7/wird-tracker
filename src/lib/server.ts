@@ -215,7 +215,7 @@ export async function loadData(db: D1Database, actor: Actor): Promise<Data> {
        ORDER BY created_at`,
       ),
       q(
-        "SELECT id, initiative_id, name, manager_id, audience, created_at, week_min, show_kahf, show_mulk FROM vg ORDER BY created_at",
+        "SELECT id, initiative_id, name, manager_id, audience, created_at, week_min, show_kahf, show_mulk, follow_start FROM vg ORDER BY created_at",
       ),
       q(
         `SELECT m.id, m.group_id, m.name, m.daily, m.start_page, m.hide_amount, m.days_only FROM members m
@@ -275,6 +275,7 @@ export async function loadData(db: D1Database, actor: Actor): Promise<Data> {
         weekMin: Number(g.week_min ?? 4),
         showKahf: Boolean(g.show_kahf ?? 1),
         showMulk: Boolean(g.show_mulk ?? 1),
+        followStart: String(g.follow_start ?? g.created_at).slice(0, 10),
       }),
     ),
     members: rows(members).map(
@@ -472,6 +473,11 @@ async function requireManagerIn(db: D1Database, initiativeId: string, personId: 
     .bind(initiativeId, personId)
     .first();
   if (!row) throw new HttpError(403, "not a manager in this initiative");
+}
+
+/** After today anywhere on earth (the phone checks against her own today) */
+function isFutureDate(date: string): boolean {
+  return Date.parse(`${date}T00:00:00Z`) > Date.now() + 14 * 3_600_000;
 }
 
 /** A table can be marked sent for a recent day only, not far back or ahead */
@@ -677,9 +683,20 @@ export async function runOp(db: D1Database, actor: Actor, op: Op): Promise<void>
     case "groupSettings":
       // The group's manager or the initiative's supervisors
       await groupRole(db, actor, op.id);
+      if (isFutureDate(op.followStart)) throw new HttpError(400, "start date in the future");
       await db
-        .prepare("UPDATE groups SET week_min = ?, show_kahf = ?, show_mulk = ? WHERE id = ?")
-        .bind(op.weekMin, op.showKahf ? 1 : 0, op.showMulk ? 1 : 0, op.id)
+        .prepare(
+          "UPDATE groups SET week_min = ?, show_kahf = ?, show_mulk = ?, follow_start = ? WHERE id = ?",
+        )
+        .bind(op.weekMin, op.showKahf ? 1 : 0, op.showMulk ? 1 : 0, op.followStart, op.id)
+        .run();
+      return;
+    case "followStartAll":
+      await requireSupervisorOf(db, actor, op.initiativeId);
+      if (isFutureDate(op.date)) throw new HttpError(400, "start date in the future");
+      await db
+        .prepare("UPDATE groups SET follow_start = ? WHERE initiative_id = ?")
+        .bind(op.date, op.initiativeId)
         .run();
       return;
     case "profileRename": {

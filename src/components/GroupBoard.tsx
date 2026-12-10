@@ -160,11 +160,14 @@ export default function GroupBoard({
     setForm(null);
   }
 
-  function saveSettings(change: Partial<Pick<Group, "weekMin" | "showKahf" | "showMulk">>) {
+  function saveSettings(
+    change: Partial<Pick<Group, "weekMin" | "showKahf" | "showMulk" | "followStart">>,
+  ) {
     const next = {
       weekMin: group.weekMin,
       showKahf: group.showKahf,
       showMulk: group.showMulk,
+      followStart: group.followStart,
       ...change,
     };
     apply({ type: "groupSettings", id: group.id, ...next });
@@ -725,6 +728,21 @@ export default function GroupBoard({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t["settings.follow_start"]}</span>
+            <input
+              type="date"
+              value={group.followStart}
+              max={today}
+              onChange={(e) =>
+                e.target.value &&
+                e.target.value <= today &&
+                saveSettings({ followStart: e.target.value })
+              }
+              className={inputClass}
+            />
+            <span className="block text-xs text-stone-500">{t["settings.follow_start_hint"]}</span>
           </label>
           {(["showKahf", "showMulk"] as const).map((key) => (
             <label key={key} className="flex items-center gap-2 text-sm">
