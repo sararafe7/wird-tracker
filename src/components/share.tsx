@@ -51,7 +51,12 @@ export function Sun({ label, legend }: { label: string; legend?: boolean }) {
     );
   }
   return (
-    <svg viewBox="0 0 24 24" className="mx-auto h-6 w-6" role="img" aria-label={label}>
+    <svg
+      viewBox="0 0 24 24"
+      className="mx-auto h-[min(24px,calc(var(--row,46px)-6px))] w-[min(24px,calc(var(--row,46px)-6px))]"
+      role="img"
+      aria-label={label}
+    >
       <circle cx="12" cy="12" r="11" fill="#FDF0CC" />
       <g stroke="#E3A21A" strokeWidth="1.6" strokeLinecap="round">
         <path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2L18 18M18 6l-1.8 1.8M7.8 16.2L6 18" />
@@ -71,7 +76,12 @@ export function Crescent({ label, legend }: { label: string; legend?: boolean })
     );
   }
   return (
-    <svg viewBox="0 0 24 24" className="mx-auto h-6 w-6" role="img" aria-label={label}>
+    <svg
+      viewBox="0 0 24 24"
+      className="mx-auto h-[min(24px,calc(var(--row,46px)-6px))] w-[min(24px,calc(var(--row,46px)-6px))]"
+      role="img"
+      aria-label={label}
+    >
       <circle cx="12" cy="12" r="11" fill="#EAE8F7" />
       <path d="M14.6 5.2a7 7 0 1 0 4.4 12.2 5.6 5.6 0 0 1-4.4-12.2z" fill="#5B4FB5" />
       <path d="M17.6 6.4l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" fill="#E3A21A" />
@@ -93,18 +103,22 @@ export function Badge({
   version: string | null;
   plain?: boolean; // the image straight on the header, same size, nothing cropped (light logos)
 }) {
-  if (!version) return <span className="h-[66px] w-[66px] shrink-0" aria-hidden="true" />;
+  // --badge: the daily table shrinks it for big groups (global.css); 66px elsewhere
+  if (!version)
+    return (
+      <span className="h-[var(--badge,66px)] w-[var(--badge,66px)] shrink-0" aria-hidden="true" />
+    );
   if (plain) {
     return (
       <img
         src={imageUrl(id, version)}
         alt=""
-        className="h-[66px] w-[66px] shrink-0 object-contain"
+        className="h-[var(--badge,66px)] w-[var(--badge,66px)] shrink-0 object-contain"
       />
     );
   }
   return (
-    <span className="h-[66px] w-[66px] shrink-0 overflow-hidden rounded-full bg-[var(--tint)] ring-1 ring-white/60">
+    <span className="h-[var(--badge,66px)] w-[var(--badge,66px)] shrink-0 overflow-hidden rounded-full bg-[var(--tint)] ring-1 ring-white/60">
       <img src={imageUrl(id, version)} alt="" className="h-full w-full object-cover" />
     </span>
   );

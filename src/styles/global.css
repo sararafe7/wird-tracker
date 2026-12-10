@@ -38,6 +38,17 @@
   }
 }
 
+/* The daily table fits one phone screen: as members increase, the rows, their text and the header
+   shrink (CSS only). The view sets --rows. Everything but the rows (header, column titles, footer,
+   buttons, margins) measures about 176px + 2.4 rows, since the header shrinks with the rows, so
+   a row is (screen - 176px) / (rows + 2.4). Below 24px a row stops shrinking and the view
+   scrolls instead, so text stays readable. */
+.share-fit {
+  --row: clamp(24px, calc((100dvh - 176px) / (var(--rows, 1) + 2.4)), 46px);
+  --row-font: clamp(12.5px, calc(var(--row) * 0.3 + 4px), 15px);
+  --badge: clamp(40px, calc(var(--row) * 1.45), 66px);
+}
+
 /* Ishara's reviewer button sits in a bottom corner above everything. When it shows (reviewers only,
    see Layout.astro), leave room so it never covers the last buttons of a page or the screenshot views'
    bottom buttons. */

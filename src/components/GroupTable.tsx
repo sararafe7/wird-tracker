@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Send, X } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   Badge,
   Crescent,
@@ -54,8 +54,6 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
   const d = dateValue(date);
   const numeric = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   const hijri = hijriDate(date);
-  // Shrink rows for big groups so the whole table still fits on one screen; header and footer keep their size
-  const dense = members.length > 18;
   const colours = shareStyle(day);
   // Kahf read any day from the most recent Friday up to the day that just ended
   const manager = isGroupManager(data, group);
@@ -66,12 +64,13 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[var(--page)]"
-      style={colours}
+      // share-fit (global.css) sizes rows and header from --rows so the table fits one screen
+      className="share-fit fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[var(--page)]"
+      style={{ ...colours, "--rows": Math.max(members.length, 1) } as CSSProperties}
     >
-      <div className="mx-auto w-full max-w-md flex-1 px-3 pt-4 pb-2">
+      <div className="mx-auto w-full max-w-md flex-1 px-3 pt-[clamp(8px,calc(var(--row)*0.35),16px)] pb-2">
         <div className="overflow-hidden rounded-[24px] bg-white shadow-[0_8px_24px_rgba(30,20,40,.12)]">
-          <header className="flex items-center gap-3 bg-[var(--deep)] px-[14px] py-4 text-white">
+          <header className="flex items-center gap-3 bg-[var(--deep)] px-[14px] py-[clamp(8px,calc(var(--row)*0.35),16px)] text-white">
             <Badge
               id={initiative?.id ?? ""}
               version={initiative?.logo ?? null}
@@ -79,10 +78,10 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
             />
             <div className="min-w-0 flex-1 text-center">
               {/* No group name: members know their group, and its icon identifies it */}
-              <h1 className="text-[20px] leading-tight font-bold">
+              <h1 className="text-[clamp(17px,calc(var(--row)*0.45),20px)] leading-tight font-bold">
                 {t["table.title"].replace("{day}", dayName(date)).replace("{date}", numeric)}
               </h1>
-              {hijri && <p className="mt-0.5 text-[13px] text-white/80">{hijri}</p>}
+              {hijri && <p className="mt-0.5 text-[12px] text-white/80">{hijri}</p>}
             </div>
             {/* The same width on the other side keeps the title centred */}
             <Badge id="" version={null} />
@@ -104,7 +103,7 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                 {group.showMulk && <th className="py-2">{t["table.mulk"]}</th>}
               </tr>
             </thead>
-            <tbody className={dense ? "text-[13px]" : "text-[15px]"}>
+            <tbody className="text-[length:var(--row-font)] leading-tight">
               {members.map((m, i) => {
                 const v = dayView(m, data.records, date);
                 const from = v.spans[0]?.from ?? v.page;
@@ -112,14 +111,12 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                 // Nothing before «تاريخ بدء المتابعة» shows; pages still count every reading
                 const readEnded = counted && dayView(m, data.records, ended).record !== null;
                 return (
-                  <tr
-                    key={m.id}
-                    className={cn("border-b border-[var(--line)]", dense ? "h-[30px]" : "h-[46px]")}
-                  >
-                    <td className="text-[13px] font-semibold text-[var(--deep)]">{i + 1}</td>
-                    <td className="px-1 font-medium text-slate-900">
+                  <tr key={m.id} className="h-[var(--row)] border-b border-[var(--line)]">
+                    <td className="text-[12px] font-semibold text-[var(--deep)]">{i + 1}</td>
+                    <td className="px-1 py-0.5 font-medium text-slate-900">
+                      {/* Never cut: a long name wraps onto a second line instead */}
                       <span className="flex items-center justify-center gap-1.5">
-                        <span className="truncate">{m.name}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{m.name}</span>
                         {readEnded && <Heart color={day.heart} label={t["table.read"]} />}
                       </span>
                     </td>
@@ -134,7 +131,7 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
                         <span
                           className={cn(
                             "inline-flex items-center gap-1.5 rounded-full bg-[var(--tint)] font-medium text-[#2A1A22] tabular-nums",
-                            dense ? "px-2 py-0.5 text-[12px]" : "px-2.5 py-1 text-[14px]",
+                            "px-2 py-[clamp(0px,calc(var(--row)*0.08),4px)] text-[length:calc(var(--row-font)-1px)]",
                           )}
                         >
                           <span>{from}</span>
@@ -189,59 +186,56 @@ export default function GroupTable({ t, data, group, today, apply, onClose }: Pr
         </div>
       </div>
 
-      <nav data-share-nav className="sticky bottom-0 bg-[var(--page)]/95 px-3 py-3">
-        {manager && canMarkSent && (
-          <div className="mx-auto mb-2 flex max-w-md justify-center">
-            {sent ? (
-              <button
-                type="button"
-                onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: false })}
-                className={cn(shareNavButton, "inline-flex items-center gap-1.5 px-4 py-2 text-sm")}
-              >
-                {fill(t["table.sent_done"], { day: dayName(date) })}
-                <span className="text-slate-500">· {t["table.sent_undo"]}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: true })}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--deep)] px-5 py-2.5 text-sm font-semibold text-white shadow"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {t["table.sent_button"]}
-              </button>
-            )}
-          </div>
-        )}
-        <div className="flex items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDate(addDays(date, -1))}
-            aria-label={t["table.prev_day"]}
-            className={cn(navButton, "p-2")}
-          >
-            <ChevronRight className="h-5 w-5 ltr:rotate-180" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className={cn(
-              navButton,
-              "inline-flex items-center gap-1 px-4 py-2 text-sm font-medium",
-            )}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-            {t["table.close"]}
-          </button>
-          <button
-            type="button"
-            onClick={() => setDate(addDays(date, 1))}
-            aria-label={t["table.next_day"]}
-            className={cn(navButton, "p-2")}
-          >
-            <ChevronLeft className="h-5 w-5 ltr:rotate-180" aria-hidden="true" />
-          </button>
-        </div>
+      {/* One line of buttons, so the table keeps the screen's height */}
+      <nav
+        data-share-nav
+        className="sticky bottom-0 flex flex-wrap items-center justify-center gap-2 bg-[var(--page)]/95 px-3 py-2.5"
+      >
+        <button
+          type="button"
+          onClick={() => setDate(addDays(date, -1))}
+          aria-label={t["table.prev_day"]}
+          className={cn(navButton, "p-2")}
+        >
+          <ChevronRight className="h-5 w-5 ltr:rotate-180" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className={cn(navButton, "inline-flex items-center gap-1 px-3 py-2 text-sm font-medium")}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+          {t["table.close"]}
+        </button>
+        {manager &&
+          canMarkSent &&
+          (sent ? (
+            <button
+              type="button"
+              onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: false })}
+              className={cn(shareNavButton, "inline-flex items-center gap-1.5 px-3 py-2 text-sm")}
+            >
+              {fill(t["table.sent_done"], { day: dayName(date) })}
+              <span className="text-slate-500">· {t["table.sent_undo"]}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => apply({ type: "tableSent", groupId: group.id, date, sent: true })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--deep)] px-4 py-2 text-sm font-semibold text-white shadow"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {t["table.sent_button"]}
+            </button>
+          ))}
+        <button
+          type="button"
+          onClick={() => setDate(addDays(date, 1))}
+          aria-label={t["table.next_day"]}
+          className={cn(navButton, "p-2")}
+        >
+          <ChevronLeft className="h-5 w-5 ltr:rotate-180" aria-hidden="true" />
+        </button>
       </nav>
     </div>
   );
